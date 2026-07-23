@@ -1,0 +1,192 @@
+:root {
+  /* Color: near-black base, dual accent (gold = primary/action, violet = informational),
+     everything status-related gets a soft glow — that's the Cred "membership tier" signature. */
+  --bg: #0a0a10;
+  --surface: rgba(255, 255, 255, 0.035);
+  --surface-2: rgba(255, 255, 255, 0.065);
+  --border: rgba(255, 255, 255, 0.09);
+  --border-strong: rgba(255, 255, 255, 0.16);
+  --text: #f3f2f7;
+  --text-muted: #8d8b9c;
+  --accent: #f5b93d;       /* gold — primary action, "premium" */
+  --accent-soft: #f5b93d33;
+  --accent-2: #8b7bff;     /* violet — informational / planner */
+  --accent-2-soft: #8b7bff33;
+  --success: #3ed598;
+  --success-soft: #3ed59833;
+  --danger: #ff5c7a;
+  --danger-soft: #ff5c7a33;
+ 
+  --radius: 14px;
+  --radius-sm: 10px;
+  --radius-pill: 999px;
+}
+
+* { box-sizing: border-box; 
+  
+  font-family: "Space Grotesk", sans-serif;
+  font-optical-sizing: auto;
+  font-weight: 500;
+  font-style: normal;
+}
+
+html, body {
+  margin: 0;
+  padding: 0;
+  background: var(--bg);
+  color: var(--text); 
+  height: 100%;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Ambient gradient mesh — fixed, behind everything, gives the glass cards
+   something to actually refract. Subtle, not a spotlight. */
+body {
+  background-image:
+    radial-gradient(700px 500px at 8% -5%, rgba(139, 123, 255, 0.16), transparent 60%),
+    radial-gradient(600px 460px at 100% 10%, rgba(245, 185, 61, 0.10), transparent 60%),
+    radial-gradient(900px 700px at 50% 120%, rgba(139, 123, 255, 0.08), transparent 60%);
+  background-attachment: fixed;
+ 
+}
+
+  h1,h2,h3,h4,h5,h6{
+    font-style: normal;
+    font-weight: bold; 
+  font-weight: 700;
+  }
+
+  p{
+    font-style: normal;
+  font-weight: 400;
+  }
+
+  input, textarea, button{
+    font-style: normal;
+  font-weight: 600;
+  }
+  
+h1, h2, h3 {   
+  margin: 0 0 8px;
+}
+h1 { font-size: 24px; }
+p { color: var(--text-muted); line-height: 1.5; }
+
+a { color: var(--accent-2); text-decoration: none; }
+
+button { 
+  font-weight: 500;
+  cursor: pointer;
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  color: var(--text);
+  border-radius: var(--radius-pill);
+  padding: 9px 16px;
+  font-size: 13px;
+  transition: border-color 0.15s ease, transform 0.1s ease, box-shadow 0.15s ease;
+}
+button:hover { border-color: var(--border-strong); transform: translateY(-1px); }
+button:active { transform: translateY(0); }
+button:focus-visible { outline: 2px solid var(--accent-2); outline-offset: 2px; }
+button:disabled { opacity: 0.4; cursor: not-allowed; transform: none; }
+
+button.primary {
+  background: linear-gradient(135deg, #f5c34d, #f5993d);
+  border-color: transparent;
+  color: #1a1200;
+  font-weight: 600;
+  box-shadow: 0 4px 20px -4px rgba(245, 185, 61, 0.5);
+}
+button.primary:hover { box-shadow: 0 6px 24px -4px rgba(245, 185, 61, 0.65); }
+
+button.approve {
+  background: linear-gradient(135deg, #4de3a8, #2bb57d);
+  border-color: transparent;
+  color: #04150d;
+  font-weight: 600;
+  box-shadow: 0 4px 20px -4px rgba(62, 213, 152, 0.45);
+}
+button.reject {
+  background: linear-gradient(135deg, #ff7590, #e8425f);
+  border-color: transparent;
+  color: #22040a;
+  font-weight: 600;
+  box-shadow: 0 4px 20px -4px rgba(255, 92, 122, 0.4);
+}
+
+input, textarea, select { 
+  background: rgba(0, 0, 0, 0.25);
+  border: 1px solid var(--border);
+  color: var(--text);
+  border-radius: var(--radius-sm);
+  padding: 10px 12px;
+  font-size: 13px;
+  width: 100%;
+}
+input:focus-visible, textarea:focus-visible, select:focus-visible {
+  outline: none; border-color: var(--accent-2);
+  box-shadow: 0 0 0 3px var(--accent-2-soft);
+}
+label { font-size: 12px; color: var(--text-muted); display: block; margin: 12px 0 5px; font-weight: 500; }
+
+/* Glass card — the base unit of the whole UI. Translucent surface, blurred
+   backdrop, hairline gradient-tinted border, soft ambient shadow. */
+.card {
+  background: linear-gradient(180deg, var(--surface-2), var(--surface));
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 18px;
+  box-shadow: 0 8px 30px -12px rgba(0, 0, 0, 0.6);
+}
+
+.mono {  font-size: 12px; color: var(--text-muted); }
+
+/* Status badges glow in their own color — the repeated signature motif:
+   every state in this app (task status, lead stage, connection status)
+   reads like a membership tier. */
+.badge {
+  display: inline-block; 
+  font-size: 10.5px;
+  font-weight: 500;
+  padding: 3px 10px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--border);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--text-muted);
+}
+.badge.state-CREATED, .badge.state-ASSIGNED { color: var(--text-muted); }
+.badge.state-PROCESSING, .badge.state-EXECUTING {
+  color: var(--accent-2); border-color: var(--accent-2); background: var(--accent-2-soft);
+  box-shadow: 0 0 12px -2px var(--accent-2-soft);
+}
+.badge.state-WAITING_APPROVAL, .badge.state-WAITING_RESPONSE {
+  color: var(--accent); border-color: var(--accent); background: var(--accent-soft);
+  box-shadow: 0 0 12px -2px var(--accent-soft);
+}
+.badge.state-APPROVED, .badge.state-COMPLETED {
+  color: var(--success); border-color: var(--success); background: var(--success-soft);
+  box-shadow: 0 0 12px -2px var(--success-soft);
+}
+.badge.state-FAILED, .badge.state-REJECTED {
+  color: var(--danger); border-color: var(--danger); background: var(--danger-soft);
+  box-shadow: 0 0 12px -2px var(--danger-soft);
+}
+
+table { width: 100%; border-collapse: collapse; font-size: 13px; }
+th {
+  text-align: left; color: var(--text-muted); font-weight: 500; font-size: 10.5px;
+  text-transform: uppercase; letter-spacing: 0.05em; padding: 10px 12px;
+  border-bottom: 1px solid var(--border);
+}
+td { padding: 12px; border-bottom: 1px solid var(--border); vertical-align: top; }
+tr:hover td { background: rgba(255, 255, 255, 0.02); }
+
+::-webkit-scrollbar { width: 10px; height: 10px; }
+::-webkit-scrollbar-thumb { background: var(--border-strong); border-radius: 6px; }
+
+@media (prefers-reduced-motion: reduce) {
+  * { transition: none !important; animation: none !important; }
+}

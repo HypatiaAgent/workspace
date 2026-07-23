@@ -1,0 +1,37 @@
+version: "3.9"
+
+services: 
+
+  backend:
+    build: ./backend
+    container_name: awf_backend
+    restart: unless-stopped 
+    environment:
+      - PORT=4000
+      # This is the ONE bootstrap Mongo connection — set once at deploy time.
+      # It cannot itself be made dynamic/UI-configurable (the app needs some
+      # connection before it can store anything, including a URL typed into
+      # a form). What IS per-user and UI-configurable is each user's own
+      # database NAME within this same Mongo server — see the first-login
+      # setup flow, which is what actually isolates everyone's data.
+      - MONGO_URI=${MONGO_URI:-mongodb+srv://mainlandsea:Aq7sEXyLYOtJb8Tc@cluster0.3b9nsdn.mongodb.net/?appName=Cluster0}
+      - JWT_SECRET=${JWT_SECRET}
+      - OTP_DEV_MODE=${OTP_DEV_MODE:-true}
+      - CORS_ORIGIN=${CORS_ORIGIN:-http://localhost:4200}
+    ports:
+      - "4000:4000"
+
+  frontend:
+    build:
+      context: ./frontend
+      args:
+        - API_URL=${API_URL:-http://localhost:4000/api}
+    container_name: awf_frontend
+    restart: unless-stopped
+    depends_on:
+      - backend
+    ports:
+      - "4200:80"
+
+volumes:
+  mongo_data:
