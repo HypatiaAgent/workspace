@@ -167,6 +167,3 @@ Built under hackathon time constraints — a few things a production version wou
 - Model spend limits (`dailyLimit` on a `ModelAccount`) are tracked but not yet hard-enforced before a call goes out.
 - Secrets in `.env.example` / `docker-compose.yml` are placeholders for local dev only — rotate `JWT_SECRET` and any Mongo credentials before deploying anywhere real.
 
-## License
-
-TBD — add your hackathon's license or a placeholder here before publishing.
