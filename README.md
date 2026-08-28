@@ -1,158 +1,172 @@
-# AI Workforce Management Platform
+# AI Workforce
 
-A self-hosted, human-supervised AI company: planner/worker/QA/sales/marketing agents that read from
-a shared knowledge base, chain into each other automatically, and hand real external actions (email
-only) to a human approval queue before anything actually sends.
+A multi-tenant platform for running a team of AI agents as a company's virtual workforce — planning, executing, and QA-ing tasks across a sales/lead pipeline, with human-in-the-loop approval before anything goes external.
 
-### Author @thinkxis - Dipesh Bhoir
+Built for 30845-all-things-agentic-hackathon 🏆
 
-### PLEASE DONATE HERE TO KEEP THIS PROJECT ALIVE
-https://paypal.me/hypatiaAgent
+> **Status:** this is a hackathon build. Expect rough edges — see [Known Limitations](#known-limitations) below.
 
-### IF YOU ARE A BIG COMPANY INTRESTED IN SUPPORTING OUR WORK
-### PLEASE EMAIL US ON DipeshBhoir@hotmail.com
+---
 
+## What it does
 
+Each signed-up company gets its own **isolated workspace** (own database, own agents, own data) inside one shared deployment. Within a workspace, you:
 
-## What changed in this version
+- **Create agents** with a role (`planner`, `worker`, `qa`, `marketing`, `sales`, `custom`), a system prompt, and a model (any OpenRouter model — free-tier presets included).
+- **Feed them a "company brain"** — a knowledge base of pricing, policies, objection-handling scripts, etc. — that gets injected into every agent's context automatically.
+- **Let agents work a lead pipeline.** Leads move through a funnel (`SUSPECT → PROSPECT → ... → DEAL_ACTIVE`), and agents can be chained (`pipelineNextAgentId`) so completing one agent's task automatically hands off to the next.
+- **Gate external actions behind human approval.** Any task that would send a real email/message pauses in `WAITING_APPROVAL` until a human approves, edits, or rejects it.
+- **Send for real** via SMTP or Microsoft 365 (Graph API) — configured per workspace under Integrations.
+- **Track spend and performance** — per-agent metrics, task costs/tokens, and (for admins) usage across every workspace on the deployment.
 
-This build removed OpenClaw and social-media auto-posting entirely, and added multi-user isolation.
-If you're coming from an earlier version of this project: the architecture is meaningfully different
-now. Here's the shape of it:
-
-- **No OpenClaw, no social posting.** The only real external action is sending email (SMTP or
-  Microsoft 365 Graph API), gated by human approval same as before.
-- **Multiple OpenRouter accounts** to spread quota/cost — unchanged, still the main lever for
-  reducing your model bill.
-- **Agents chain into each other automatically** via pipeline settings (`pipelineNextAgentId`,
-  `pipelineLeadStatus` on each Agent) — unchanged from before.
-- **Planners can now actually assign work**, not just describe a plan. A planner agent with
-  `roleConfig.canAssignTasks` enabled gets a live roster of every other active agent injected into
-  its context automatically (name, role, description, task types) and can end its response with a
-  structured JSON block that creates real tasks for real agents — see "Planner auto-assignment" below.
-- **Every user gets their own isolated database.** Agents, Tasks, Knowledge Base, and Leads are no
-  longer a shared collection filtered by owner — each signed-in user's data lives in its own MongoDB
-  database (same Mongo server, different database name), so one user's agents/knowledge can never
-  leak into another's. Models (OpenRouter accounts) stay global/shared, since pooling quota across
-  users is the whole point of having multiple accounts.
-- **Invite-only, admin-gated login.** The first person to ever log in becomes admin automatically.
-  Everyone after that must be invited by the admin (Admin panel) before they can request an OTP.
-  Only the admin can see/manage Models (OpenRouter API keys).
-- **Channels tab** (was "Comms") — a chat-style transcript grouped by lead, filterable to one agent's
-  messages at a time, instead of a flat task list.
-
-One honest limitation, not a bug: the MongoDB **connection string** (`MONGO_URI`) is still a
-deploy-time environment variable, not something a user sets from the UI. That's a hard technical
-constraint — the app needs some database connection before it can store anything, including a URL
-typed into a setup form. What genuinely is per-user and UI-configurable is each user's own database
-**name** within that one Mongo server, assigned during first-login setup — that's what actually
-isolates everyone's data, and it's real.
-
-## Read this first
-
-I couldn't build or run this in my sandbox (no network access there), so nothing here has been
-through `npm install` / `docker compose up` / a browser yet. Treat first boot as a real first run.
+Auth is invite-only + OTP (no passwords): the first person to ever log in becomes the admin; everyone else must be added from the Admin panel first.
 
 ## Architecture
 
 ```
-Angular Dashboard  →  Backend API (Node/Express)  →  MongoDB (one server)
-                                │                          │
-                    ┌───────────┴───────────┐      ┌───────┴────────┐
-              per-user database A     per-user database B    system database
-              (Agents/Tasks/            (Agents/Tasks/         (Users, admin,
-               Knowledge/Leads/          Knowledge/Leads/       invite list)
-               Integrations)             Integrations)
-                                                            ModelAccount (global,
-                                                             shared OpenRouter pool)
+┌─────────────────────┐        ┌──────────────────────────┐
+│   Angular frontend   │  REST  │      Express backend      │
+│  (dashboard SPA)     │◄──────►│                            │
+└─────────────────────┘        │  Auth (OTP + JWT)          │
+                                │  Task engine (state machine)│
+                                │  Model router (OpenRouter) │
+                                │  Scheduler (node-cron)     │
+                                └───────────┬────────────────┘
+                                            │
+                                   ┌────────▼────────┐
+                                   │     MongoDB      │
+                                   │ ┌───────────────┐│
+                                   │ │ system db      ││  Users (email, role, dbName)
+                                   │ ├───────────────┤│
+                                   │ │ workspace db 1 ││  Agents, Tasks, Leads,
+                                   │ │ workspace db 2 ││  KnowledgeBase, Integrations
+                                   │ │ workspace db N ││  (one Mongo *database* per user)
+                                   │ └───────────────┘│
+                                   └───────────────────┘
 ```
 
-Task engine (state machine) → Human Approval Queue → email send (SMTP / Microsoft 365 Graph).
-Pipeline chaining and planner auto-assignment happen inside the task engine, per-user, entirely
-before anything reaches the approval queue.
+- **Tenant isolation** is done at the database level: one shared MongoDB connection, but each user gets their own database name (assigned at first login), so one workspace's agents/tasks/leads are never queryable from another's.
+- **Task engine** is a strict state machine (`CREATED → ASSIGNED → PROCESSING → ... → COMPLETED/FAILED`) — illegal transitions are rejected outright. See [API.md](./API.md#task-lifecycle) for the full diagram.
+- **Model router** calls OpenRouter using whichever `ModelAccount` an agent is assigned (or the first available one), tracking token usage and cost back onto both the account and the task.
 
-## Project layout
+## Tech stack
 
-```
-backend/     Node/Express API + task engine + model router + scheduler
-frontend/    Angular dashboard (12 pages: Dashboard, Agents, Tasks, Leads, Channels,
-             Integrations, Approvals, Knowledge Base, Models*, Admin*, Analytics, Setup)
-             (* admin-only)
-docs/        API reference
-docker-compose.yml
-.env.example
-```
+| Layer | Stack |
+|---|---|
+| Frontend | Angular 17 (standalone components), served via Nginx in prod |
+| Backend | Node.js, Express, Mongoose |
+| Database | MongoDB (single server, multiple per-user databases) |
+| Auth | Email OTP + JWT (12h expiry) |
+| AI | OpenRouter (any model id, free-tier presets included) |
+| Outbound messaging | Nodemailer (SMTP) or Microsoft Graph API |
+| Scheduling | node-cron |
+| Deployment | Docker Compose (backend + frontend containers) |
 
-## Setup
-
-1. Copy the env file and fill in secrets:
-   ```
-   cp .env.example .env
-   ```
-   Set `JWT_SECRET` to a long random string. `MONGO_URI` defaults to the local `mongo` container —
-   point it at Atlas or another cluster if you'd rather, but set it once here, not later.
-
-2. Start everything:
-   ```
-   docker compose up --build
-   ```
-
-3. Open `http://localhost:4200`. Log in with **your own email first** — you'll automatically become
-   admin. OTP prints to `docker compose logs -f backend` in dev mode.
-
-4. You'll land on a **first-login setup screen**: confirm/edit your database name, optionally set up
-   email sending (SMTP or Microsoft 365) right there or skip and do it later on Integrations.
-
-5. Now on the dashboard:
-   - **Admin tab** (you only) → invite teammates by email. They can't log in until you do this.
-   - **Models tab** (you only) → add at least one OpenRouter account (name + API key + daily limit).
-     Add several to spread quota/cost across keys.
-   - **Agents tab** → create your agents. Each teammate you invite gets their own separate set —
-     nothing here is shared between users except the OpenRouter pool.
-   - **Knowledge Base tab** → your own, private to your account.
-   - **Tasks tab** → create a task, watch it run, chain automatically via pipeline settings.
-   - **Approvals tab** → review before anything real goes out by email.
-   - **Channels tab** → the conversational view of everything that's happened, grouped by lead.
-
-## Planner auto-assignment
-
-Turn on `roleConfig.canAssignTasks` on a planner agent (checkbox on the Agents page), and its system
-prompt should end responses with a block like:
+## Project structure
 
 ```
-{
-  "assignments": [
-    { "agentName": "Lead Suspect", "title": "Source suspects in Andheri West", "input": "Look for hardware stores and plumbers in Andheri West, Mumbai." }
-  ]
-}
+hy/
+├── backend/
+│   ├── src/
+│   │   ├── config/         # DB connection, integration defs, model presets, per-user model cache
+│   │   ├── middleware/      # JWT auth, admin gate, per-user DB attachment
+│   │   ├── models/          # Mongoose schemas (Agent, Task, Lead, KnowledgeBase, Integration, User)
+│   │   ├── routes/          # Express routers, one per resource
+│   │   ├── services/        # taskEngine (state machine), modelRouter, emailSender, scheduler
+│   │   └── server.js         # App entry point
+│   └── Dockerfile
+├── frontend/
+│   └── src/app/
+│       ├── pages/            # One page per sidebar section (dashboard, agents, tasks, leads, ...)
+│       └── services/          # API client, auth service, guards, interceptor
+├── docker-compose.yml
+├── .env.example
+└── API.md
 ```
 
-The task engine automatically injects a roster of every other active agent (name, role, description,
-task types) into this planner's context, so it can pick real agents without you hard-wiring a fixed
-next step. When its task completes, each assignment becomes a real task for the named agent — same as
-if you'd typed it into the Tasks tab. This does **not** bypass approval: each created task still
-respects its own agent's `requiresApprovalForExternalActions` setting.
+## Getting started
 
-If the model doesn't produce valid JSON (more likely on weaker free-tier models), nothing breaks —
-it's logged in the task's history and nothing gets created.
+### Prerequisites
 
-## Model management
+- Node.js 18+
+- MongoDB (local, Docker, or Atlas)
+- An [OpenRouter](https://openrouter.ai) API key (free-tier models work fine for a demo)
 
-Providers and models are never hard-coded. Each agent stores a `provider` (`openrouter`), a
-`modelId` (any OpenRouter model string), and an optional pinned `accountId`. The model router
-(`backend/src/services/modelRouter.js`) picks the agent's pinned account if it has quota left today,
-otherwise the account with the most remaining daily quota.
+### 1. Clone and configure
 
-## Production notes
+```bash
+git clone <this-repo>
+cd hy
+cp .env.example .env
+```
 
-- Put a reverse proxy (Caddy, nginx, Traefik) in front of `frontend`/`backend` for TLS.
-- Rotate `JWT_SECRET`; never commit `.env`.
-- Credentials (OpenRouter keys — admin-only; email/Graph secrets — per-user) are stored in MongoDB
-  in plain form, not masked. Restrict DB network access accordingly.
-- Replace the OTP dev-mode logger with a real email/SMS provider before exposing this beyond your
-  own machine.
-- The task engine caps nothing on cost by default beyond OpenRouter's own account limits you set —
-  add spend alerts if that matters for your use case.
-- Per-user database names are validated (3-60 chars, letters/numbers/underscore) and checked for
-  collisions at setup time, but there's no admin UI yet to rename/merge/delete a user's database if
-  they leave — that's a manual MongoDB operation for now.
+Fill in `.env`:
+
+```bash
+JWT_SECRET=<a long random string>
+MONGO_URI=mongodb://localhost:27017/ai_workforce_system
+CORS_ORIGIN=http://localhost:4200
+OTP_DEV_MODE=true          # OTP codes print to the backend console instead of being emailed
+API_URL=http://localhost:4000/api
+```
+
+### 2. Run the backend
+
+```bash
+cd backend
+npm install
+npm run dev        # nodemon, or `npm start` for a plain run
+```
+
+The API is now on `http://localhost:4000`. Health check: `GET /health`.
+
+### 3. Run the frontend
+
+```bash
+cd frontend
+npm install
+npm start           # ng serve, http://localhost:4200
+```
+
+### 4. Log in
+
+1. Go to `http://localhost:4200/login` and enter any email — the **first email to log in becomes the admin**.
+2. With `OTP_DEV_MODE=true`, the OTP is printed to the backend console (not emailed) — check your terminal.
+3. Complete first-login setup (this assigns your isolated workspace database).
+4. From the Admin panel, invite additional teammates by email — everyone after the first admin must be invited before they can request an OTP.
+
+### Docker Compose (alternative)
+
+```bash
+docker compose up --build
+```
+
+Builds and runs both containers; frontend on `:4200`, backend on `:4000`. Set `MONGO_URI`, `JWT_SECRET`, etc. as environment variables or in a `.env` file alongside `docker-compose.yml`.
+
+## Using it
+
+1. **Knowledge** — add your company's pricing, policies, and scripts. This gets pulled into every agent's system prompt automatically.
+2. **Models** *(admin only)* — add an OpenRouter API key as a `ModelAccount` (or use one of the free presets).
+3. **Agents** — create an agent, pick a role and model, write a system prompt, optionally chain it to a next agent via `pipelineNextAgentId`.
+4. **Leads** — add a lead (or let a `planner` agent create tasks against one).
+5. **Tasks** — created automatically by agent chaining/planning, or manually via the Tasks page. Anything that would message a real person lands in **Approvals** first.
+6. **Integrations** — connect SMTP or Microsoft 365 credentials so approved outreach can actually send.
+7. **Analytics** — track task outcomes, cost, tokens, and per-agent performance.
+
+## API
+
+Full endpoint reference, request/response shapes, and the task state machine are documented in **[API.md](./API.md)**.
+
+## Known limitations
+
+Built under hackathon time constraints — a few things a production version would need:
+
+- No automated test suite yet.
+- Only two outbound channels are implemented (SMTP, Microsoft 365) — no Slack/WhatsApp/SMS yet.
+- No rate limiting on the OTP or API endpoints.
+- Model spend limits (`dailyLimit` on a `ModelAccount`) are tracked but not yet hard-enforced before a call goes out.
+- Secrets in `.env.example` / `docker-compose.yml` are placeholders for local dev only — rotate `JWT_SECRET` and any Mongo credentials before deploying anywhere real.
+
+## License
+
+TBD — add your hackathon's license or a placeholder here before publishing.
